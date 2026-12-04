@@ -1794,4 +1794,1747 @@
         });
     }
   })();
+  /* ===== Add Student and Add Staff modals (paste at the END of script.js, after the last block) =====
+   Needs the .modal-backdrop and .modal styles from updates.css, plus modals.css. */
+  (function () {
+    "use strict";
+
+    const $ = (s, r) => (r || document).querySelector(s);
+    const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+    const read = (k, f) => {
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        return v === null ? f : v;
+      } catch (e) {
+        return f;
+      }
+    };
+    const write = (k, v) => {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {
+        /* ignore */
+      }
+    };
+    const phonePattern = /^03\d{2}-?\d{7}$/;
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const grades = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => "Grade " + n);
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    function toast(text) {
+      const box = el("div", "", text);
+      box.setAttribute("role", "status");
+      box.style.cssText =
+        "position:fixed;right:20px;bottom:20px;z-index:80;max-width:320px;padding:12px 16px;border-radius:8px;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.15);background:#248453";
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 3400);
+    }
+    const cell = (text) => el("td", "", text);
+    function badgeCell(text, className) {
+      const td = el("td");
+      td.appendChild(el("span", className, text));
+      return td;
+    }
+
+    function nextId(prefix, tbody) {
+      let max = 0;
+      $$("tr", tbody).forEach((row) => {
+        const m =
+          row.cells[1] &&
+          row.cells[1].textContent
+            .trim()
+            .match(new RegExp("^" + prefix + "-(\\d+)$", "i"));
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return prefix + "-" + String(max + 1).padStart(3, "0");
+    }
+    function idInTable(tbody, value) {
+      return $$("tr", tbody).some(
+        (r) =>
+          r.cells[1] &&
+          r.cells[1].textContent.trim().toLowerCase() === value.toLowerCase(),
+      );
+    }
+
+    /* ---------- Generic modal ---------- */
+    function openModal(cfg) {
+      const opener = document.activeElement;
+      const backdrop = el("div", "modal-backdrop");
+      const form = el("form", "modal modal-wide");
+      form.setAttribute("role", "dialog");
+      form.setAttribute("aria-modal", "true");
+      form.noValidate = true;
+      const titleId = "modal-title-" + cfg.prefix;
+      form.setAttribute("aria-labelledby", titleId);
+
+      const title = el("h2", "", cfg.title);
+      title.id = titleId;
+      const error = el("p", "form-error");
+      error.setAttribute("role", "alert");
+      const grid = el("div", "form-grid");
+      const inputs = {};
+
+      cfg.fields.forEach((f) => {
+        const wrap = el("div", "form-field");
+        const id = cfg.prefix + "-" + f.id;
+        const label = el("label", "", f.label);
+        label.htmlFor = id;
+        let input;
+        if (f.type === "select") {
+          input = el("select");
+          if (!f.noPlaceholder) {
+            const ph = el("option", "", f.placeholder || "Select");
+            ph.value = "";
+            input.appendChild(ph);
+          }
+          f.options.forEach((o) => {
+            const op = el("option", "", o);
+            op.value = o;
+            input.appendChild(op);
+          });
+        } else {
+          input = el("input");
+          input.type = f.type || "text";
+          if (f.placeholder) input.placeholder = f.placeholder;
+          if (f.list) {
+            const dl = el("datalist");
+            dl.id = id + "-list";
+            f.list.forEach((o) => {
+              const op = el("option");
+              op.value = o;
+              dl.appendChild(op);
+            });
+            input.setAttribute("list", dl.id);
+            wrap.appendChild(dl);
+          }
+        }
+        input.id = id;
+        input.name = f.id;
+        if (f.value) input.value = f.value;
+        inputs[f.id] = input;
+        wrap.insertBefore(label, wrap.firstChild);
+        wrap.insertBefore(input, label.nextSibling);
+        grid.appendChild(wrap);
+      });
+
+      const actions = el("div", "form-actions");
+      const cancel = el("button", "cancel-button", "Cancel");
+      cancel.type = "button";
+      const save = el("button", "add-button", "Save");
+      save.type = "submit";
+      actions.appendChild(cancel);
+      actions.appendChild(save);
+      [title, error, grid, actions].forEach((n) => form.appendChild(n));
+      backdrop.appendChild(form);
+      document.body.appendChild(backdrop);
+      document.body.style.overflow = "hidden";
+      inputs[cfg.fields[0].id].focus();
+
+      function close() {
+        document.removeEventListener("keydown", onKey);
+        document.body.style.overflow = "";
+        backdrop.remove();
+        if (opener && opener.focus) opener.focus();
+      }
+      function onKey(e) {
+        if (e.key === "Escape") {
+          close();
+          return;
+        }
+        if (e.key !== "Tab") return;
+        const items = $$("input, select, button", form);
+        const first = items[0],
+          last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      document.addEventListener("keydown", onKey);
+      cancel.addEventListener("click", close);
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) close();
+      });
+      form.addEventListener("input", () => error.classList.remove("show"));
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const values = {};
+        for (const f of cfg.fields) {
+          values[f.id] = inputs[f.id].value.trim();
+          if (f.required && !values[f.id]) {
+            error.textContent =
+              (f.type === "select" ? "Please select " : "Please enter ") +
+              f.label.toLowerCase() +
+              ".";
+            error.classList.add("show");
+            inputs[f.id].focus();
+            return;
+          }
+        }
+        const problem = cfg.validate(values);
+        if (problem) {
+          error.textContent = problem.message;
+          error.classList.add("show");
+          if (inputs[problem.field]) inputs[problem.field].focus();
+          return;
+        }
+        cfg.save(values);
+        close();
+      });
+    }
+
+    function addRow(tbody, row) {
+      const empty = $("tr[data-empty]", tbody);
+      if (empty) empty.remove();
+      row.className = "row-new";
+      tbody.appendChild(row);
+      row.scrollIntoView && row.scrollIntoView({ block: "nearest" });
+    }
+
+    /* ---------- Add student ---------- */
+    const studentsPage = $("#stu-search");
+    const addStudentBtn =
+      studentsPage &&
+      $$(".add-button").find((b) => /add student/i.test(b.textContent));
+    if (addStudentBtn) {
+      const tbody = $(".students-table tbody");
+      addStudentBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        openModal({
+          prefix: "sm",
+          title: "Add student",
+          fields: [
+            {
+              id: "name",
+              label: "Full name",
+              placeholder: "e.g. Ayesha Khan",
+              required: true,
+            },
+            {
+              id: "roll",
+              label: "Roll number",
+              value: nextId("STU", tbody),
+              required: true,
+            },
+            {
+              id: "className",
+              label: "Class",
+              type: "select",
+              options: grades,
+              placeholder: "Select a class",
+              required: true,
+            },
+            {
+              id: "section",
+              label: "Section",
+              type: "select",
+              options: ["A", "B", "C", "D"],
+              placeholder: "Select a section",
+              required: true,
+            },
+            {
+              id: "guardian",
+              label: "Guardian name",
+              placeholder: "e.g. Ahmed Khan",
+              required: true,
+            },
+            {
+              id: "phone",
+              label: "Contact number",
+              type: "tel",
+              placeholder: "03XX-XXXXXXX",
+              required: true,
+            },
+          ],
+          validate(v) {
+            if (v.name.length < 3)
+              return {
+                field: "name",
+                message: "Please enter the student's full name.",
+              };
+            if (
+              idInTable(tbody, v.roll) ||
+              read("academyos_students", []).some(
+                (s) =>
+                  String(s.admission).toLowerCase() === v.roll.toLowerCase(),
+              )
+            ) {
+              return {
+                field: "roll",
+                message: "This roll number is already used.",
+              };
+            }
+            if (!phonePattern.test(v.phone))
+              return {
+                field: "phone",
+                message:
+                  "Enter a valid contact number, for example 0300-1234567.",
+              };
+            return null;
+          },
+          save(v) {
+            const list = read("academyos_students", []);
+            list.push({
+              name: v.name,
+              admission: v.roll,
+              className: v.className,
+              section: v.section,
+              guardian: v.guardian,
+              phone: v.phone,
+            });
+            write("academyos_students", list);
+
+            const row = el("tr");
+            row.appendChild(cell(v.name));
+            row.appendChild(cell(v.roll));
+            row.appendChild(cell(v.className + " \u00b7 " + v.section));
+            row.appendChild(badgeCell("Active", "student-status"));
+            const act = el("td");
+            ["View", "Edit"].forEach((t, i) => {
+              const a = el("a", "row-action", t);
+              a.href = "#";
+              act.appendChild(a);
+              if (i === 0) act.appendChild(document.createTextNode(" \u00a0 "));
+            });
+            row.appendChild(act);
+            addRow(tbody, row);
+            toast("Student added.");
+          },
+        });
+      });
+    }
+
+    /* ---------- Add staff ---------- */
+    const staffPage = $("#staff-search");
+    const addStaffBtn =
+      staffPage &&
+      $$(".add-button").find((b) => /add staff/i.test(b.textContent));
+    if (addStaffBtn) {
+      const tbody = $(".students-table tbody");
+      const statusClass = {
+        Active: "badge paid",
+        "On leave": "badge pending",
+        Inactive: "badge overdue",
+      };
+      addStaffBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        openModal({
+          prefix: "tm",
+          title: "Add staff",
+          fields: [
+            {
+              id: "name",
+              label: "Full name",
+              placeholder: "e.g. Imran Khan",
+              required: true,
+            },
+            {
+              id: "staffId",
+              label: "Staff ID",
+              value: nextId("STF", tbody),
+              required: true,
+            },
+            {
+              id: "role",
+              label: "Role",
+              type: "select",
+              options: ["Teacher", "Admin", "Accountant", "Support staff"],
+              placeholder: "Select a role",
+              required: true,
+            },
+            {
+              id: "subject",
+              label: "Subject / department",
+              placeholder: "e.g. Maths or Accounts",
+              list: [
+                "Maths",
+                "English",
+                "Physics",
+                "Chemistry",
+                "Urdu",
+                "Computer",
+                "Accounts",
+                "Administration",
+              ],
+            },
+            {
+              id: "email",
+              label: "Email address",
+              type: "email",
+              placeholder: "name@example.com",
+              required: true,
+            },
+            {
+              id: "phone",
+              label: "Phone number",
+              type: "tel",
+              placeholder: "03XX-XXXXXXX",
+              required: true,
+            },
+            {
+              id: "status",
+              label: "Status",
+              type: "select",
+              options: ["Active", "On leave", "Inactive"],
+              noPlaceholder: true,
+              value: "Active",
+            },
+          ],
+          validate(v) {
+            if (v.name.length < 3)
+              return {
+                field: "name",
+                message: "Please enter the staff member's full name.",
+              };
+            if (
+              idInTable(tbody, v.staffId) ||
+              read("academyos_staff", []).some(
+                (s) =>
+                  String(s.staffId).toLowerCase() === v.staffId.toLowerCase(),
+              )
+            ) {
+              return {
+                field: "staffId",
+                message: "This staff ID is already used.",
+              };
+            }
+            if (!emailPattern.test(v.email))
+              return {
+                field: "email",
+                message: "Enter a valid email address.",
+              };
+            if (!phonePattern.test(v.phone))
+              return {
+                field: "phone",
+                message:
+                  "Enter a valid phone number, for example 0300-1234567.",
+              };
+            return null;
+          },
+          save(v) {
+            const subject = v.subject || "\u2014";
+            const list = read("academyos_staff", []);
+            list.push({
+              name: v.name,
+              staffId: v.staffId,
+              role: v.role,
+              subject: subject,
+              email: v.email,
+              phone: v.phone,
+              status: v.status,
+            });
+            write("academyos_staff", list);
+
+            const row = el("tr");
+            [v.name, v.staffId, v.role, subject, v.phone].forEach((t) =>
+              row.appendChild(cell(t)),
+            );
+            row.appendChild(
+              badgeCell(v.status, statusClass[v.status] || "badge"),
+            );
+            const act = el("td");
+            const a = el("a", "row-action", "Edit");
+            a.href = "#";
+            act.appendChild(a);
+            row.appendChild(act);
+            addRow(tbody, row);
+            toast("Staff member added.");
+          },
+        });
+      });
+    }
+  })();
+  /* ===== Fees page: Record payment modal, Edit button and Edit modal =====
+   Paste at the END of script.js, after the last block. Needs the .modal styles (updates.css, modals.css) and fees.css. */
+  (function () {
+    "use strict";
+
+    const searchBox = document.getElementById("fee-search");
+    if (!searchBox) return; // only run on the Fees page
+
+    /* ---------- Helpers ---------- */
+    const $ = (s, r) => (r || document).querySelector(s);
+    const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+    const read = (k, f) => {
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        return v === null ? f : v;
+      } catch (e) {
+        return f;
+      }
+    };
+    const write = (k, v) => {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {
+        /* ignore */
+      }
+    };
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    };
+    const num = (v) => {
+      const n = parseFloat(v);
+      return isNaN(n) ? 0 : n;
+    };
+    const money = (n) => "Rs. " + Math.round(n).toLocaleString("en-US");
+    const pad = (n) => String(n).padStart(2, "0");
+    const MONTHS = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
+    const METHODS = [
+      "Cash",
+      "Bank transfer",
+      "JazzCash",
+      "Easypaisa",
+      "Cheque",
+    ];
+    const STATUSES = ["Pending", "Paid", "Partial", "Overdue"];
+    const DEFAULT_FEE = 5000;
+    const BADGE = {
+      Paid: "badge paid",
+      Pending: "badge pending",
+      Partial: "badge partial",
+      Overdue: "badge overdue",
+    };
+
+    const todayISO = () => {
+      const d = new Date();
+      return (
+        d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+      );
+    };
+    const fmtDate = (iso) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+      return m ? +m[3] + " " + MONTHS[+m[2] - 1] + " " + m[1] : "";
+    };
+    const parseDate = (text) => {
+      const m = /(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/.exec(text || "");
+      const idx = m
+        ? MONTHS.indexOf(
+            m[2].charAt(0).toUpperCase() + m[2].slice(1, 3).toLowerCase(),
+          )
+        : -1;
+      return idx < 0
+        ? todayISO()
+        : m[3] + "-" + pad(idx + 1) + "-" + pad(+m[1]);
+    };
+    function toast(text, type) {
+      const box = el("div", "", text);
+      box.setAttribute("role", "status");
+      box.style.cssText =
+        "position:fixed;right:20px;bottom:20px;z-index:80;max-width:320px;padding:12px 16px;border-radius:8px;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.15);background:" +
+        (type === "error" ? "#c0392b" : "#248453");
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 3400);
+    }
+
+    /* ---------- Modal builder ---------- */
+    function openModal(cfg) {
+      const opener = document.activeElement;
+      const backdrop = el("div", "modal-backdrop");
+      const form = el("form", "modal modal-wide");
+      form.setAttribute("role", "dialog");
+      form.setAttribute("aria-modal", "true");
+      form.noValidate = true;
+      form.setAttribute("aria-labelledby", "fee-modal-title");
+      const title = el("h2", "", cfg.title);
+      title.id = "fee-modal-title";
+      const error = el("p", "form-error");
+      error.setAttribute("role", "alert");
+      const grid = el("div", "form-grid");
+      const hint = el("p", "modal-hint");
+      const inputs = {};
+
+      cfg.fields.forEach((f) => {
+        const wrap = el("div", "form-field");
+        const label = el("label", "", f.label);
+        const id = "fee-" + f.id;
+        label.htmlFor = id;
+        let input;
+        if (f.type === "select") {
+          input = el("select");
+          if (f.placeholder) {
+            const ph = el("option", "", f.placeholder);
+            ph.value = "";
+            input.appendChild(ph);
+          }
+          f.options.forEach((o) => {
+            const op = el("option", "", o.label || o);
+            op.value = o.value !== undefined ? o.value : o;
+            input.appendChild(op);
+          });
+        } else {
+          input = el("input");
+          input.type = f.type || "text";
+          if (f.min !== undefined) input.min = f.min;
+          if (f.step) input.step = f.step;
+          if (f.placeholder) input.placeholder = f.placeholder;
+        }
+        input.id = id;
+        input.name = f.id;
+        if (f.value !== undefined) input.value = f.value;
+        if (f.readOnly) input.disabled = true;
+        inputs[f.id] = input;
+        wrap.appendChild(label);
+        wrap.appendChild(input);
+        grid.appendChild(wrap);
+      });
+
+      const actions = el("div", "form-actions");
+      const cancel = el("button", "cancel-button", "Cancel");
+      cancel.type = "button";
+      const save = el("button", "add-button", "Save");
+      save.type = "submit";
+      actions.appendChild(cancel);
+      actions.appendChild(save);
+      [title, error, grid, hint, actions].forEach((n) => form.appendChild(n));
+      backdrop.appendChild(form);
+      document.body.appendChild(backdrop);
+      document.body.style.overflow = "hidden";
+      (
+        cfg.fields.map((f) => inputs[f.id]).find((i) => !i.disabled) || cancel
+      ).focus();
+      if (cfg.init) cfg.init(inputs, hint);
+
+      function close() {
+        document.removeEventListener("keydown", onKey);
+        document.body.style.overflow = "";
+        backdrop.remove();
+        if (opener && opener.focus) opener.focus();
+      }
+      function onKey(e) {
+        if (e.key === "Escape") {
+          close();
+          return;
+        }
+        if (e.key !== "Tab") return;
+        const items = $$(
+          "input:not(:disabled), select:not(:disabled), button",
+          form,
+        );
+        const first = items[0],
+          last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      document.addEventListener("keydown", onKey);
+      cancel.addEventListener("click", close);
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) close();
+      });
+
+      const onField = (e) => {
+        error.classList.remove("show");
+        if (cfg.onChange && e.target.name)
+          cfg.onChange(e.target.name, inputs, hint);
+      };
+      form.addEventListener("input", onField);
+      form.addEventListener("change", onField);
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const v = {};
+        for (const f of cfg.fields) {
+          v[f.id] = inputs[f.id].value.trim();
+          if (f.required && !f.readOnly && !v[f.id]) {
+            error.textContent =
+              (f.type === "select" ? "Please select " : "Please enter ") +
+              f.label.replace(/\s*\(.*\)/, "").toLowerCase() +
+              ".";
+            error.classList.add("show");
+            inputs[f.id].focus();
+            return;
+          }
+        }
+        const problem = cfg.validate(v);
+        if (problem) {
+          error.textContent = problem.message;
+          error.classList.add("show");
+          if (inputs[problem.field]) inputs[problem.field].focus();
+          return;
+        }
+        cfg.save(v);
+        close();
+      });
+    }
+
+    /* ---------- Fee records ---------- */
+    const tbody = $(".students-table tbody");
+    const rowsOf = () =>
+      $$("tr", tbody).filter((r) => !r.dataset.empty && r.cells[1]);
+    const findRow = (id) =>
+      rowsOf().find(
+        (r) =>
+          r.cells[1].textContent.trim().toLowerCase() ===
+          String(id).toLowerCase(),
+      );
+
+    // Cards: remember the starting numbers so totals can be recalculated after every change
+    const cardNode = (re) => {
+      const c = $$(".summary-card").find((x) =>
+        re.test(($("h2", x) || {}).textContent || ""),
+      );
+      return c ? $(".summary-value", c) : null;
+    };
+    const cards = {
+      c: cardNode(/collected/i),
+      p: cardNode(/^pending/i),
+      o: cardNode(/overdue/i),
+    };
+    const cardBase = {};
+    Object.keys(cards).forEach((k) => {
+      cardBase[k] = cards[k]
+        ? parseInt(cards[k].textContent.replace(/\D/g, ""), 10) || 0
+        : 0;
+    });
+
+    const contrib = (r) => {
+      if (!r) return { c: 0, p: 0, o: 0 };
+      const out = Math.max(r.due - r.paid, 0);
+      return {
+        c: r.paid,
+        p: r.status === "Pending" || r.status === "Partial" ? out : 0,
+        o: r.status === "Overdue" ? out : 0,
+      };
+    };
+
+    // Read the starting records from the table
+    const baseRecs = {};
+    rowsOf().forEach((row) => {
+      const status = (($(".badge", row) || {}).textContent || "Pending").trim();
+      const due =
+        parseInt(row.cells[3].textContent.replace(/\D/g, ""), 10) ||
+        DEFAULT_FEE;
+      const id = row.cells[1].textContent.trim();
+      baseRecs[id] = {
+        id: id,
+        name: row.cells[0].textContent.trim(),
+        className: row.cells[2].textContent.trim(),
+        due: due,
+        paid: status === "Paid" ? due : 0,
+        status: STATUSES.indexOf(status) < 0 ? "Pending" : status,
+        method: "",
+        dueISO: parseDate(row.cells[4].textContent),
+      };
+    });
+    const recs = {};
+    Object.keys(baseRecs).forEach((id) => {
+      recs[id] = Object.assign({}, baseRecs[id]);
+    });
+
+    function refreshCards() {
+      const total = { c: cardBase.c, p: cardBase.p, o: cardBase.o };
+      Object.keys(recs).forEach((id) => {
+        const now = contrib(recs[id]),
+          was = contrib(baseRecs[id]);
+        ["c", "p", "o"].forEach((k) => {
+          total[k] += now[k] - was[k];
+        });
+      });
+      ["c", "p", "o"].forEach((k) => {
+        if (cards[k]) cards[k].textContent = money(Math.max(total[k], 0));
+      });
+    }
+
+    function paint(row, r) {
+      row.cells[0].textContent = r.name;
+      row.cells[1].textContent = r.id;
+      row.cells[2].textContent = r.className;
+      const amount = row.cells[3];
+      amount.className = "amount";
+      amount.textContent = money(r.due);
+      if (r.status === "Partial")
+        amount.appendChild(el("small", "amount-note", "Paid " + money(r.paid)));
+      row.cells[4].textContent = fmtDate(r.dueISO);
+      const status = row.cells[5];
+      status.textContent = "";
+      status.appendChild(el("span", BADGE[r.status] || "badge", r.status));
+      const act = row.cells[6];
+      act.textContent = "";
+      const edit = el("a", "row-action", "Edit");
+      edit.href = "#";
+      edit.setAttribute("aria-label", "Edit fee record for " + r.name);
+      act.appendChild(edit);
+    }
+
+    function ensureRow(r) {
+      let row = findRow(r.id);
+      if (!row) {
+        row = el("tr");
+        for (let i = 0; i < 7; i++) row.appendChild(el("td"));
+        tbody.appendChild(row);
+      }
+      paint(row, r);
+      return row;
+    }
+
+    function refilter() {
+      searchBox.dispatchEvent(new Event("input"));
+    }
+
+    function commit(r, message) {
+      recs[r.id] = r;
+      const saved = read("academyos_fees", {});
+      saved[r.id] = r;
+      write("academyos_fees", saved);
+      const empty = $("tr[data-empty]", tbody);
+      if (empty) empty.remove();
+      const row = ensureRow(r);
+      row.classList.add("row-new");
+      refreshCards();
+      refilter();
+      toast(message);
+    }
+
+    // Partial is a new status: add it to the filter
+    const statusFilter = $("#fee-status");
+    if (
+      statusFilter &&
+      !$$("option", statusFilter).some((o) => /partial/i.test(o.textContent))
+    ) {
+      const opt = el("option", "", "Partial");
+      opt.value = "Partial";
+      const overdueOpt = $$("option", statusFilter).find((o) =>
+        /overdue/i.test(o.textContent),
+      );
+      statusFilter.insertBefore(opt, overdueOpt || null);
+    }
+
+    // Apply saved changes, then give every row a clear Edit button
+    const stored = read("academyos_fees", {});
+    Object.keys(stored).forEach((id) => {
+      recs[id] = stored[id];
+      ensureRow(stored[id]);
+    });
+    rowsOf().forEach((row) => {
+      const r = recs[row.cells[1].textContent.trim()];
+      if (r) paint(row, r);
+    });
+    refreshCards();
+    refilter();
+
+    /* ---------- Edit modal ---------- */
+    tbody.addEventListener("click", (e) => {
+      const link = e.target.closest(".row-action");
+      if (!link) return;
+      e.preventDefault();
+      const row = link.closest("tr");
+      const r = recs[row.cells[1].textContent.trim()];
+      if (r) openEdit(r);
+    });
+
+    function openEdit(r) {
+      openModal({
+        title: "Edit fee record",
+        fields: [
+          {
+            id: "student",
+            label: "Student",
+            value: r.name + " (" + r.id + ")",
+            readOnly: true,
+          },
+          { id: "class", label: "Class", value: r.className, readOnly: true },
+          {
+            id: "due",
+            label: "Amount due (Rs.)",
+            type: "number",
+            min: 1,
+            step: 1,
+            value: r.due,
+            required: true,
+          },
+          {
+            id: "paid",
+            label: "Amount paid (Rs.)",
+            type: "number",
+            min: 0,
+            step: 1,
+            value: r.paid,
+          },
+          {
+            id: "status",
+            label: "Payment status",
+            type: "select",
+            options: STATUSES,
+            value: r.status,
+            required: true,
+          },
+          {
+            id: "method",
+            label: "Payment method",
+            type: "select",
+            options: METHODS,
+            placeholder: "Not paid yet",
+            value: r.method || "",
+          },
+          {
+            id: "dueDate",
+            label: "Due date",
+            type: "date",
+            value: r.dueISO,
+            required: true,
+          },
+        ],
+        onChange(name, i) {
+          const due = num(i.due.value),
+            paid = num(i.paid.value);
+          if (name === "status") {
+            const s = i.status.value;
+            if (s === "Paid") i.paid.value = due;
+            else if (s === "Pending" || s === "Overdue") i.paid.value = 0;
+            else if (!(paid > 0 && paid < due)) {
+              i.paid.value = "";
+              i.paid.focus();
+            }
+          } else if (name === "paid" || name === "due") {
+            if (due > 0 && paid >= due) i.status.value = "Paid";
+            else if (paid > 0) i.status.value = "Partial";
+            else if (i.status.value === "Paid" || i.status.value === "Partial")
+              i.status.value = "Pending";
+          }
+        },
+        validate(v) {
+          const due = num(v.due),
+            paid = num(v.paid);
+          if (due <= 0)
+            return { field: "due", message: "Amount due must be more than 0." };
+          if (paid < 0 || paid > due)
+            return {
+              field: "paid",
+              message: "Amount paid must be between 0 and " + money(due) + ".",
+            };
+          if (v.status === "Paid" && paid !== due)
+            return {
+              field: "paid",
+              message: "Paid means the full amount: " + money(due) + ".",
+            };
+          if (v.status === "Partial" && !(paid > 0 && paid < due))
+            return {
+              field: "paid",
+              message:
+                "Partial means more than 0 and less than " + money(due) + ".",
+            };
+          if ((v.status === "Pending" || v.status === "Overdue") && paid !== 0)
+            return {
+              field: "paid",
+              message:
+                v.status +
+                " means nothing paid yet. Use Partial for a part payment.",
+            };
+          if (paid > 0 && !v.method)
+            return {
+              field: "method",
+              message: "Please choose how the payment was made.",
+            };
+          return null;
+        },
+        save(v) {
+          commit(
+            Object.assign({}, r, {
+              due: num(v.due),
+              paid: num(v.paid),
+              status: v.status,
+              method: v.method,
+              dueISO: v.dueDate,
+            }),
+            "Fee record updated.",
+          );
+        },
+      });
+    }
+
+    /* ---------- Record payment modal ---------- */
+    const recordBtn = $$(".add-button").find((b) =>
+      /record payment/i.test(b.textContent),
+    );
+    if (recordBtn) {
+      recordBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        // Everyone with a fee record, plus students added later who have none yet
+        const people = Object.keys(recs).map((id) => ({
+          id: id,
+          name: recs[id].name,
+          className: recs[id].className,
+        }));
+        read("academyos_students", []).forEach((s) => {
+          if (!recs[s.admission])
+            people.push({
+              id: s.admission,
+              name: s.name,
+              className:
+                s.className + (s.section ? " \u00b7 " + s.section : ""),
+            });
+        });
+        const outstanding = (id) =>
+          recs[id] ? Math.max(recs[id].due - recs[id].paid, 0) : DEFAULT_FEE;
+
+        openModal({
+          title: "Record payment",
+          fields: [
+            {
+              id: "student",
+              label: "Student",
+              type: "select",
+              placeholder: "Select a student",
+              required: true,
+              options: people.map((p) => ({
+                value: p.id,
+                label: p.name + " (" + p.id + ") \u00b7 " + p.className,
+              })),
+            },
+            {
+              id: "amount",
+              label: "Amount paid (Rs.)",
+              type: "number",
+              min: 1,
+              step: 1,
+              placeholder: "e.g. 5000",
+              required: true,
+            },
+            {
+              id: "method",
+              label: "Payment method",
+              type: "select",
+              options: METHODS,
+              placeholder: "Select a method",
+              required: true,
+            },
+            {
+              id: "date",
+              label: "Payment date",
+              type: "date",
+              value: todayISO(),
+              required: true,
+            },
+          ],
+          onChange(name, i, hint) {
+            if (name !== "student") return;
+            const id = i.student.value;
+            if (!id) {
+              hint.textContent = "";
+              return;
+            }
+            const out = outstanding(id);
+            hint.textContent = recs[id]
+              ? out > 0
+                ? "Outstanding balance: " +
+                  money(out) +
+                  " of " +
+                  money(recs[id].due) +
+                  "."
+                : "This fee is already fully paid."
+              : "No fee record yet. A new record of " +
+                money(DEFAULT_FEE) +
+                " will be created.";
+            if (out > 0) i.amount.value = out;
+          },
+          validate(v) {
+            const amount = num(v.amount),
+              out = outstanding(v.student);
+            if (amount <= 0)
+              return {
+                field: "amount",
+                message: "Amount paid must be more than 0.",
+              };
+            if (out <= 0)
+              return {
+                field: "student",
+                message: "This student's fee is already fully paid.",
+              };
+            if (amount > out)
+              return {
+                field: "amount",
+                message:
+                  "Amount is more than the outstanding balance (" +
+                  money(out) +
+                  ").",
+              };
+            return null;
+          },
+          save(v) {
+            const person = people.find((p) => p.id === v.student);
+            const base = recs[v.student] || {
+              id: person.id,
+              name: person.name,
+              className: person.className,
+              due: DEFAULT_FEE,
+              paid: 0,
+              status: "Pending",
+              method: "",
+              dueISO: v.date,
+            };
+            const paid = base.paid + num(v.amount);
+            commit(
+              Object.assign({}, base, {
+                paid: paid,
+                status: paid >= base.due ? "Paid" : "Partial",
+                method: v.method,
+              }),
+              "Payment of " +
+                money(num(v.amount)) +
+                " recorded for " +
+                person.name +
+                ".",
+            );
+          },
+        });
+      });
+    }
+  })();
+  /* ===== Academics: Edit class modal =====
+   Paste at the END of script.js, after the other blocks (it works together with the Add class block).
+   Needs the .modal styles (updates.css, modals.css). */
+  (function () {
+    "use strict";
+
+    const $ = (s, r) => (r || document).querySelector(s);
+    const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+    const addBtn = $$(".add-button").find((b) =>
+      /add class/i.test(b.textContent),
+    );
+    const tbody = $(".students-table:not(.timetable) tbody");
+    if (!addBtn || !tbody) return; // Academics page only
+
+    const read = (k, f) => {
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        return v === null ? f : v;
+      } catch (e) {
+        return f;
+      }
+    };
+    const write = (k, v) => {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {
+        /* ignore */
+      }
+    };
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    };
+    function toast(text) {
+      const box = el("div", "", text);
+      box.setAttribute("role", "status");
+      box.style.cssText =
+        "position:fixed;right:20px;bottom:20px;z-index:80;max-width:320px;padding:12px 16px;border-radius:8px;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.15);background:#248453";
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 3400);
+    }
+
+    const GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => "Grade " + n);
+    const BASE_GRADES = [
+      "Grade 6",
+      "Grade 7",
+      "Grade 8",
+      "Grade 9",
+      "Grade 10",
+    ];
+    const SECTIONS = ["A", "B", "C", "D"];
+    const EDITS_KEY = "academyos_class_edits"; // changes made to the built-in sample rows
+    const rows = () => $$("tr", tbody).filter((r) => r.cells.length >= 5);
+    const text = (row, i) => row.cells[i].textContent.trim();
+
+    /* ---------- Summary cards (keep them right when an edit changes a saved class) ---------- */
+    const cardValue = (re) => {
+      const c = $$(".summary-card").find((x) =>
+        re.test((($("h2", x) || {}).textContent || "").trim()),
+      );
+      return c ? $(".summary-value", c) : null;
+    };
+    const sectionsNode = cardValue(/^sections/i),
+      classesNode = cardValue(/^classes/i);
+    const extraClasses = (list) =>
+      new Set(
+        list
+          .map((c) => c.className)
+          .filter((n) => BASE_GRADES.indexOf(n) === -1),
+      ).size;
+    const startList = read("academyos_classes", []);
+    const baseSections = sectionsNode
+      ? (parseInt(sectionsNode.textContent, 10) || 0) - startList.length
+      : 0;
+    const baseClasses = classesNode
+      ? (parseInt(classesNode.textContent, 10) || 0) - extraClasses(startList)
+      : 0;
+    function recount() {
+      const list = read("academyos_classes", []);
+      if (sectionsNode) sectionsNode.textContent = baseSections + list.length;
+      if (classesNode)
+        classesNode.textContent = baseClasses + extraClasses(list);
+    }
+
+    /* ---------- Apply earlier edits to the sample rows ---------- */
+    const edits = read(EDITS_KEY, {});
+    function fill(row, v) {
+      row.cells[0].textContent = v.className;
+      row.cells[1].textContent = v.section;
+      row.cells[2].textContent = v.teacher || "\u2014";
+      row.cells[3].textContent = String(v.students);
+    }
+    rows().forEach((row) => {
+      if (row.dataset.saved) return;
+      row.dataset.origKey = text(row, 0) + "|" + text(row, 1);
+      if (edits[row.dataset.origKey]) fill(row, edits[row.dataset.origKey]);
+    });
+
+    /* ---------- Every row gets a clear Edit link (saved classes get one next to Delete) ---------- */
+    function decorate() {
+      rows().forEach((row) => {
+        const act = row.cells[4];
+        if (row.dataset.saved && !$("[data-edit]", act)) {
+          const a = el("a", "row-action", "Edit");
+          a.href = "#";
+          a.dataset.edit = "1";
+          act.insertBefore(document.createTextNode(" \u00a0 "), act.firstChild);
+          act.insertBefore(a, act.firstChild);
+        }
+        const edit = $$("a", act).find((x) => x.textContent.trim() === "Edit");
+        if (edit)
+          edit.setAttribute(
+            "aria-label",
+            "Edit " + text(row, 0) + " section " + text(row, 1),
+          );
+      });
+    }
+    new MutationObserver(decorate).observe(tbody, { childList: true });
+    decorate();
+
+    tbody.addEventListener("click", (e) => {
+      const link = e.target.closest("a.row-action");
+      if (!link || link.textContent.trim() !== "Edit") return;
+      e.preventDefault();
+      openEdit(link.closest("tr"), link);
+    });
+
+    /* ---------- Modal ---------- */
+    function openEdit(row, opener) {
+      const current = {
+        className: text(row, 0),
+        section: text(row, 1),
+        teacher: text(row, 2) === "\u2014" ? "" : text(row, 2),
+        students: parseInt(text(row, 3), 10) || 0,
+      };
+      const classOptions =
+        GRADES.indexOf(current.className) === -1
+          ? [current.className].concat(GRADES)
+          : GRADES;
+      const sectionOptions =
+        SECTIONS.indexOf(current.section) === -1
+          ? [current.section].concat(SECTIONS)
+          : SECTIONS;
+
+      const backdrop = el("div", "modal-backdrop");
+      const form = el("form", "modal modal-wide");
+      form.setAttribute("role", "dialog");
+      form.setAttribute("aria-modal", "true");
+      form.setAttribute("aria-labelledby", "edit-class-title");
+      form.noValidate = true;
+      const title = el("h2", "", "Edit class");
+      title.id = "edit-class-title";
+      const error = el("p", "form-error");
+      error.setAttribute("role", "alert");
+      const grid = el("div", "form-grid");
+
+      function field(id, labelText, input) {
+        const wrap = el("div", "form-field");
+        const label = el("label", "", labelText);
+        input.id = "ec-" + id;
+        input.name = id;
+        label.htmlFor = input.id;
+        wrap.appendChild(label);
+        wrap.appendChild(input);
+        grid.appendChild(wrap);
+        return input;
+      }
+      function select(options, value) {
+        const s = el("select");
+        options.forEach((o) => {
+          const op = el("option", "", o);
+          op.value = o;
+          s.appendChild(op);
+        });
+        s.value = value;
+        return s;
+      }
+
+      const classSel = field(
+        "className",
+        "Class",
+        select(classOptions, current.className),
+      );
+      const sectionSel = field(
+        "section",
+        "Section",
+        select(sectionOptions, current.section),
+      );
+      const teacherInput = field("teacher", "Assigned teacher", el("input"));
+      teacherInput.type = "text";
+      teacherInput.placeholder = "e.g. Imran Khan";
+      teacherInput.value = current.teacher;
+      const list = el("datalist");
+      list.id = "ec-teachers";
+      read("academyos_staff", [])
+        .filter((s) => s.role === "Teacher")
+        .forEach((s) => {
+          const o = el("option");
+          o.value = s.name;
+          list.appendChild(o);
+        });
+      teacherInput.setAttribute("list", list.id);
+      const studentsInput = field(
+        "students",
+        "Number of students",
+        el("input"),
+      );
+      studentsInput.type = "number";
+      studentsInput.min = 0;
+      studentsInput.max = 200;
+      studentsInput.value = current.students;
+
+      const actions = el("div", "form-actions");
+      const cancel = el("button", "cancel-button", "Cancel");
+      cancel.type = "button";
+      const save = el("button", "add-button", "Save changes");
+      save.type = "submit";
+      actions.appendChild(cancel);
+      actions.appendChild(save);
+      [title, error, grid, list, actions].forEach((n) => form.appendChild(n));
+      backdrop.appendChild(form);
+      document.body.appendChild(backdrop);
+      document.body.style.overflow = "hidden";
+      classSel.focus();
+
+      function close() {
+        document.removeEventListener("keydown", onKey);
+        document.body.style.overflow = "";
+        backdrop.remove();
+        if (opener && opener.focus) opener.focus();
+      }
+      function onKey(e) {
+        if (e.key === "Escape") {
+          close();
+          return;
+        }
+        if (e.key !== "Tab") return;
+        const items = $$("input, select, button", form);
+        const first = items[0],
+          last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      document.addEventListener("keydown", onKey);
+      cancel.addEventListener("click", close);
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) close();
+      });
+      form.addEventListener("input", () => error.classList.remove("show"));
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const v = {
+          className: classSel.value,
+          section: sectionSel.value,
+          teacher: teacherInput.value.trim(),
+          students: parseInt(studentsInput.value, 10),
+        };
+        const fail = (msg, input) => {
+          error.textContent = msg;
+          error.classList.add("show");
+          input.focus();
+        };
+
+        if (!v.className) return fail("Please select a class.", classSel);
+        if (!v.section) return fail("Please select a section.", sectionSel);
+        if (isNaN(v.students) || v.students < 0 || v.students > 200)
+          return fail(
+            "Number of students must be between 0 and 200.",
+            studentsInput,
+          );
+        if (
+          rows().some(
+            (r) =>
+              r !== row &&
+              text(r, 0) === v.className &&
+              text(r, 1) === v.section,
+          )
+        ) {
+          return fail(
+            v.className + " section " + v.section + " already exists.",
+            sectionSel,
+          );
+        }
+
+        if (row.dataset.saved) {
+          const saved = read("academyos_classes", []);
+          const item = saved.find((c) => c.id === row.dataset.saved);
+          if (item) {
+            Object.assign(item, v);
+            write("academyos_classes", saved);
+          }
+        } else {
+          edits[row.dataset.origKey] = v;
+          write(EDITS_KEY, edits);
+        }
+        fill(row, v);
+        decorate();
+        recount();
+        row.classList.add("row-new");
+        close();
+        toast("Class updated.");
+      });
+    }
+  })();
+  /* ===== Students page: working View and Edit buttons =====
+   Paste at the END of script.js, after the other blocks.
+   Needs the .modal styles (updates.css, modals.css) and student-actions.css. */
+  (function () {
+    "use strict";
+
+    const searchBox = document.getElementById("stu-search");
+    const tbody = document.querySelector(".students-table tbody");
+    if (!searchBox || !tbody) return; // Students page only
+
+    const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+    const read = (k, f) => {
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        return v === null ? f : v;
+      } catch (e) {
+        return f;
+      }
+    };
+    const write = (k, v) => {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {
+        /* ignore */
+      }
+    };
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    };
+    function toast(text) {
+      const box = el("div", "", text);
+      box.setAttribute("role", "status");
+      box.style.cssText =
+        "position:fixed;right:20px;bottom:20px;z-index:80;max-width:320px;padding:12px 16px;border-radius:8px;color:#fff;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.15);background:#248453";
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 3400);
+    }
+
+    const GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => "Grade " + n);
+    const SECTIONS = ["A", "B", "C", "D"];
+    const STATUSES = ["Active", "Inactive"];
+    const phonePattern = /^03\d{2}-?\d{7}$/;
+    const EDITS_KEY = "academyos_student_edits"; // changes made to the built-in sample students
+    const edits = read(EDITS_KEY, {});
+    const rows = () =>
+      $$("tr", tbody).filter((r) => !r.dataset.empty && r.cells.length >= 5);
+
+    /* ---------- Reading and updating rows ---------- */
+    function setStatus(row, status) {
+      row.cells[3].textContent = "";
+      row.cells[3].appendChild(
+        el(
+          "span",
+          "student-status" + (status === "Inactive" ? " inactive" : ""),
+          status,
+        ),
+      );
+    }
+    function paint(row, r) {
+      row.cells[0].textContent = r.name;
+      row.cells[2].textContent = r.section
+        ? r.className + " \u00b7 " + r.section
+        : r.className;
+      setStatus(row, r.status);
+    }
+    function recordFor(row) {
+      const id = row.cells[1].textContent.trim();
+      const parts = row.cells[2].textContent
+        .split("\u00b7")
+        .map((s) => s.trim());
+      const current =
+        row.cells[3].textContent.trim() === "Inactive" ? "Inactive" : "Active";
+      const saved = read("academyos_students", []).find(
+        (s) => String(s.admission) === id,
+      );
+      const rec = {
+        id: id,
+        name: row.cells[0].textContent.trim(),
+        className: parts[0] || "",
+        section: parts[1] || "",
+        guardian: "",
+        phone: "",
+        status: current,
+      };
+      if (saved)
+        Object.assign(rec, {
+          guardian: saved.guardian || "",
+          phone: saved.phone || "",
+          status: saved.status || current,
+        });
+      return Object.assign(rec, edits[id] || {});
+    }
+
+    // Apply earlier edits and saved statuses when the page opens
+    rows().forEach((row) => {
+      const id = row.cells[1].textContent.trim();
+      if (
+        edits[id] ||
+        read("academyos_students", []).some(
+          (s) => String(s.admission) === id && s.status,
+        )
+      )
+        paint(row, recordFor(row));
+    });
+
+    /* ---------- Dialog helper ---------- */
+    function openDialog(opener, titleText, build) {
+      const backdrop = el("div", "modal-backdrop");
+      const box = el("div", "modal modal-wide");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-labelledby", "student-dialog-title");
+      const title = el("h2", "", titleText);
+      title.id = "student-dialog-title";
+      box.appendChild(title);
+      backdrop.appendChild(box);
+      document.body.appendChild(backdrop);
+      document.body.style.overflow = "hidden";
+
+      function close() {
+        document.removeEventListener("keydown", onKey);
+        document.body.style.overflow = "";
+        backdrop.remove();
+        if (opener && opener.focus) opener.focus();
+      }
+      function onKey(e) {
+        if (e.key === "Escape") {
+          close();
+          return;
+        }
+        if (e.key !== "Tab") return;
+        const items = $$(
+          "input:not(:disabled), select:not(:disabled), button",
+          box,
+        );
+        const first = items[0],
+          last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      document.addEventListener("keydown", onKey);
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) close();
+      });
+      const focusEl = build(box, close);
+      if (focusEl) focusEl.focus();
+    }
+
+    /* ---------- View ---------- */
+    function openView(row, opener) {
+      const r = recordFor(row);
+      openDialog(opener, "Student details", (box, close) => {
+        const list = el("dl", "detail-list");
+        [
+          ["Full name", r.name],
+          ["Roll number", r.id],
+          ["Class", r.className],
+          ["Section", r.section],
+          ["Guardian name", r.guardian],
+          ["Contact number", r.phone],
+          ["Status", r.status],
+        ].forEach(([label, value]) => {
+          list.appendChild(el("dt", "", label));
+          list.appendChild(
+            el("dd", value ? "" : "muted", value || "Not provided"),
+          );
+        });
+        const actions = el("div", "form-actions");
+        const closeBtn = el("button", "cancel-button", "Close");
+        closeBtn.type = "button";
+        const editBtn = el("button", "add-button", "Edit student");
+        editBtn.type = "button";
+        actions.appendChild(closeBtn);
+        actions.appendChild(editBtn);
+        box.appendChild(list);
+        box.appendChild(actions);
+        closeBtn.addEventListener("click", close);
+        editBtn.addEventListener("click", () => {
+          close();
+          openEdit(row, opener);
+        });
+        return closeBtn;
+      });
+    }
+
+    /* ---------- Edit ---------- */
+    function openEdit(row, opener) {
+      const r = recordFor(row);
+      openDialog(opener, "Edit student", (box, close) => {
+        const form = el("form");
+        form.noValidate = true;
+        const error = el("p", "form-error");
+        error.setAttribute("role", "alert");
+        const grid = el("div", "form-grid");
+        const inputs = {};
+
+        function add(id, label, input, value, disabled) {
+          const wrap = el("div", "form-field");
+          const lab = el("label", "", label);
+          input.id = "es-" + id;
+          input.name = id;
+          lab.htmlFor = input.id;
+          input.value = value;
+          if (disabled) input.disabled = true;
+          inputs[id] = input;
+          wrap.appendChild(lab);
+          wrap.appendChild(input);
+          grid.appendChild(wrap);
+        }
+        const select = (options, value) => {
+          const s = el("select");
+          (options.indexOf(value) === -1 && value
+            ? [value].concat(options)
+            : options
+          ).forEach((o) => {
+            const op = el("option", "", o);
+            op.value = o;
+            s.appendChild(op);
+          });
+          return s;
+        };
+        const text = (type, placeholder) => {
+          const i = el("input");
+          i.type = type;
+          if (placeholder) i.placeholder = placeholder;
+          return i;
+        };
+
+        add("name", "Full name", text("text", "e.g. Ayesha Khan"), r.name);
+        add("id", "Roll number", text("text"), r.id, true);
+        add("className", "Class", select(GRADES, r.className), r.className);
+        add("section", "Section", select(SECTIONS, r.section), r.section);
+        add(
+          "guardian",
+          "Guardian name",
+          text("text", "e.g. Ahmed Khan"),
+          r.guardian,
+        );
+        add("phone", "Contact number", text("tel", "03XX-XXXXXXX"), r.phone);
+        add("status", "Status", select(STATUSES, r.status), r.status);
+
+        const actions = el("div", "form-actions");
+        const cancel = el("button", "cancel-button", "Cancel");
+        cancel.type = "button";
+        const save = el("button", "add-button", "Save changes");
+        save.type = "submit";
+        actions.appendChild(cancel);
+        actions.appendChild(save);
+        [error, grid, actions].forEach((n) => form.appendChild(n));
+        box.appendChild(form);
+
+        cancel.addEventListener("click", close);
+        form.addEventListener("input", () => error.classList.remove("show"));
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const v = {
+            name: inputs.name.value.trim(),
+            className: inputs.className.value,
+            section: inputs.section.value,
+            guardian: inputs.guardian.value.trim(),
+            phone: inputs.phone.value.trim(),
+            status: inputs.status.value,
+          };
+          const fail = (msg, input) => {
+            error.textContent = msg;
+            error.classList.add("show");
+            input.focus();
+          };
+
+          if (v.name.length < 3)
+            return fail("Please enter the student's full name.", inputs.name);
+          if (v.phone && !phonePattern.test(v.phone))
+            return fail(
+              "Enter a valid contact number, for example 0300-1234567.",
+              inputs.phone,
+            );
+
+          const list = read("academyos_students", []);
+          const saved = list.find((s) => String(s.admission) === r.id);
+          if (saved) {
+            Object.assign(saved, v);
+            write("academyos_students", list);
+          } else {
+            edits[r.id] = v;
+            write(EDITS_KEY, edits);
+          }
+          paint(row, Object.assign({}, r, v));
+          row.classList.add("row-new");
+          searchBox.dispatchEvent(new Event("input")); // re-apply any active search or filter
+          close();
+          toast("Student updated.");
+        });
+        return inputs.name;
+      });
+    }
+
+    /* ---------- Click handling (works for rows added later too) ---------- */
+    tbody.addEventListener("click", (e) => {
+      const link = e.target.closest("a.row-action");
+      if (!link) return;
+      const label = link.textContent.trim();
+      if (label !== "View" && label !== "Edit") return;
+      e.preventDefault();
+      const row = link.closest("tr");
+      (label === "View" ? openView : openEdit)(row, link);
+    });
+  })();
 })();
