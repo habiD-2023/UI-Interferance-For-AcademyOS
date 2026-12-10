@@ -1,0 +1,17 @@
+<!-- Paste this section inside <div class="settings-stack">, just above the "Demo data" section -->
+<section class="form-section" id="backup-section">
+  <h2>Backup and restore</h2>
+  <p class="section-note" id="backup-status">No backup downloaded yet.</p>
+
+  <div class="backup-actions">
+    <button class="add-button" type="button" id="backup-download">Download backup</button>
+    <button class="cancel-button" type="button" id="backup-restore">Restore from backup</button>
+    <input type="file" id="backup-file" accept=".json,application/json" hidden />
+  </div>
+
+  <p class="backup-note">
+    The backup is a .json file with your students, staff, attendance, accounts and settings.
+    Keep it somewhere safe, because it contains names, emails and phone numbers.
+    Restoring replaces the data currently saved in this browser.
+  </p>
+</section>

@@ -2599,106 +2599,6 @@ html[data-theme="dark"] {
   }
 }
 
-/* ===== AcademyOS patterns and backgrounds (paste at the VERY END of css/style.css, after green-theme.css) =====
-   Pure CSS, no images. Sidebar line pattern, page background, dashboard banner and card decoration. */
-
-/* ---------- Sidebar: fine diagonal lines + soft arcs in two corners + a green glow ---------- */
-.sidebar,
-[data-theme="dark"] .sidebar {
-  background-color: #073b3a;
-  background-image:
-    radial-gradient(
-      340px 280px at 0% 100%,
-      rgba(107, 191, 89, 0.24),
-      transparent 70%
-    ),
-    repeating-radial-gradient(
-      circle at 0% 100%,
-      rgba(255, 255, 255, 0.06) 0 1px,
-      transparent 1px 26px
-    ),
-    repeating-radial-gradient(
-      circle at 100% 0%,
-      rgba(255, 255, 255, 0.05) 0 1px,
-      transparent 1px 26px
-    ),
-    repeating-linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.035) 0 1px,
-      transparent 1px 14px
-    );
-}
-
-/* ---------- Pages: soft green glows + a faint dot grid behind the content ---------- */
-.app-layout {
-  background-image:
-    radial-gradient(
-      720px 440px at 100% 0%,
-      rgba(8, 160, 69, 0.1),
-      transparent 65%
-    ),
-    radial-gradient(
-      620px 400px at 0% 100%,
-      rgba(107, 191, 89, 0.12),
-      transparent 65%
-    ),
-    radial-gradient(rgba(11, 110, 79, 0.1) 1px, transparent 1.4px);
-  background-size:
-    auto,
-    auto,
-    24px 24px;
-}
-
-[data-theme="dark"] .app-layout {
-  background-image:
-    radial-gradient(
-      720px 440px at 100% 0%,
-      rgba(8, 160, 69, 0.14),
-      transparent 65%
-    ),
-    radial-gradient(
-      620px 400px at 0% 100%,
-      rgba(107, 191, 89, 0.08),
-      transparent 65%
-    ),
-    radial-gradient(rgba(107, 191, 89, 0.08) 1px, transparent 1.4px);
-}
-
-/* Login and signup pages */
-.login-page {
-  background-image:
-    radial-gradient(
-      800px 520px at 12% 8%,
-      rgba(8, 160, 69, 0.16),
-      transparent 62%
-    ),
-    radial-gradient(
-      700px 520px at 92% 96%,
-      rgba(7, 59, 58, 0.16),
-      transparent 62%
-    ),
-    radial-gradient(rgba(11, 110, 79, 0.1) 1px, transparent 1.4px);
-  background-size:
-    auto,
-    auto,
-    24px 24px;
-}
-
-[data-theme="dark"] .login-page {
-  background-image:
-    radial-gradient(
-      800px 520px at 12% 8%,
-      rgba(8, 160, 69, 0.18),
-      transparent 62%
-    ),
-    radial-gradient(
-      700px 520px at 92% 96%,
-      rgba(107, 191, 89, 0.08),
-      transparent 62%
-    ),
-    radial-gradient(rgba(107, 191, 89, 0.08) 1px, transparent 1.4px);
-}
-
 /* ---------- Dashboard banner (the greeting heading at the top of the dashboard) ---------- */
 .page-heading.greeting-heading,
 .welcome-banner {
@@ -2726,7 +2626,6 @@ html[data-theme="dark"] {
     linear-gradient(120deg, #073b3a, #0b6e4f);
   box-shadow: 0 10px 26px rgba(7, 59, 58, 0.22);
 }
-
 .page-heading.greeting-heading h1,
 [data-theme="dark"] .page-heading.greeting-heading h1,
 .welcome-banner h1 {
@@ -2745,62 +2644,4 @@ html[data-theme="dark"] {
   background: none;
   -webkit-text-fill-color: #bff0cf;
   color: #bff0cf;
-}
-
-/* ---------- Dashboard cards: corner rings and a soft wash ---------- */
-.summary-card {
-  position: relative;
-  overflow: hidden;
-  background-image: linear-gradient(180deg, #ffffff 0%, #f4faf6 100%);
-}
-
-.summary-card::after {
-  content: "";
-  position: absolute;
-  top: -42px;
-  right: -42px;
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  background: repeating-radial-gradient(
-    circle,
-    rgba(8, 160, 69, 0.13) 0 1px,
-    transparent 1px 11px
-  );
-  pointer-events: none;
-}
-
-[data-theme="dark"] .summary-card {
-  background-image: linear-gradient(180deg, #11201e 0%, #0e1b19 100%);
-}
-
-[data-theme="dark"] .summary-card::after {
-  background: repeating-radial-gradient(
-    circle,
-    rgba(107, 191, 89, 0.17) 0 1px,
-    transparent 1px 11px
-  );
-}
-
-.dashboard-grid .content-panel {
-  background-image: linear-gradient(
-    180deg,
-    rgba(8, 160, 69, 0.07) 0,
-    transparent 130px
-  );
-}
-
-[data-theme="dark"] .dashboard-grid .content-panel {
-  background-image: linear-gradient(
-    180deg,
-    rgba(107, 191, 89, 0.08) 0,
-    transparent 130px
-  );
-}
-
-@media (max-width: 600px) {
-  .page-heading.greeting-heading,
-  .welcome-banner {
-    padding: 20px;
-  }
 }
